@@ -11,6 +11,8 @@ pub enum Language {
     Swift,
     Java,
     Kotlin,
+    /// Godot's GDScript.
+    GDScript,
 }
 
 impl Language {
@@ -25,6 +27,7 @@ impl Language {
             "swift" => Some(Language::Swift),
             "java" => Some(Language::Java),
             "kotlin" | "kt" => Some(Language::Kotlin),
+            "gdscript" | "gd" | "godot" => Some(Language::GDScript),
             _ => None,
         }
     }
@@ -38,15 +41,16 @@ impl Language {
             Language::Swift => "swift",
             Language::Java => "java",
             Language::Kotlin => "kotlin",
+            Language::GDScript => "gdscript",
         }
     }
 
     /// What a module's path puts between its levels: `my_crate::kinds`,
-    /// `app/src/queue`, `app.queue`, `shop.com.example.queue`.
+    /// `app/src/queue`, `app.queue`, `shop.com.example.queue`, `game/scenes/queue`.
     pub fn separator(self) -> &'static str {
         match self {
             Language::Rust => "::",
-            Language::TypeScript | Language::Go | Language::Swift => "/",
+            Language::TypeScript | Language::Go | Language::Swift | Language::GDScript => "/",
             Language::Python | Language::Java | Language::Kotlin => ".",
         }
     }

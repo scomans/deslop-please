@@ -1307,9 +1307,9 @@ fn outside_a_workspace_or_with_a_missing_language_reports_error() {
     std::fs::remove_dir_all(&empty).unwrap();
     assert_eq!(outside.code, Some(2));
     assert!(
-        outside
-            .stderr
-            .contains("no Rust, TypeScript, Go, Python, Swift, Java or Kotlin workspace found"),
+        outside.stderr.contains(
+            "no Rust, TypeScript, Go, Python, Swift, Java, Kotlin or GDScript workspace found"
+        ),
         "{}",
         outside.stderr
     );
@@ -1330,6 +1330,27 @@ fn outside_a_workspace_or_with_a_missing_language_reports_error() {
         "{}",
         unknown.stderr
     );
+}
+
+#[test]
+fn godot_project_reports_cycles_leaks_and_time_in_test_without_spawning_godot() {
+    let godot = workspace("godot", None, "godot-end-to-end");
+    let result = run_without_path(&godot, &["--lang", "gdscript"]);
+    assert_eq!(result.code, Some(1), "stderr: {}", result.stderr);
+    assert_eq!(
+        keys(&godot),
+        [
+            "field-leak shop/queue/run_queue/RunQueue::buffer",
+            "field-leak shop/queue/run_queue/RunQueue::items",
+            "module-cycle shop/hud/hud,shop/hud/ring",
+            "tangle shop/hud/hud/Hud,shop/hud/ring/Ring",
+            "time-in-test shop/tests/test_run_queue/TestRunQueue::test_push_sleeps",
+            "time-in-test shop/tests/test_run_queue/TestRunQueue::test_push_waits",
+        ]
+    );
+    // A script below the project is linted from there too, as one of it.
+    let below = run_without_path(&godot.join("queue"), &["--lang", "godot"]);
+    assert_eq!(below.stdout, result.stdout);
 }
 
 #[test]

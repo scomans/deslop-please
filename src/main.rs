@@ -1,5 +1,5 @@
 //! Architectural linter for Rust, TypeScript/JavaScript, Go, Python, Swift,
-//! Java and Kotlin workspaces: enforces deep modules and narrow interfaces.
+//! Java, Kotlin and Godot (GDScript) workspaces: enforces deep modules and narrow interfaces.
 
 mod allow;
 mod analysis;
@@ -66,13 +66,14 @@ fn usage() -> String {
         "\
 usage: {TOOL} [crate_or_mod] [--allow <path>] [--update-allow <path>]
        [--ignore <lint>]
-       [--lang <rust|typescript|go|python|swift|java|kotlin>] [--target <triple>]
+       [--lang <rust|typescript|go|python|swift|java|kotlin|gdscript>]
+       [--target <triple>]
        [-F, --features <features>] [--all-features] [--no-default-features]
        [--json | --sarif] [--write-ir <path> | --from-ir <path>]
 
 Runs the lints (module-cycle, tangle, field-leak, shallow-module,
 wide-directory, long-file, time-in-test) on the Rust, TypeScript/JavaScript,
-Go, Python, Swift, Java and Kotlin workspace.
+Go, Python, Swift, Java, Kotlin and Godot (GDScript) workspace.
 
 options:
   <crate_or_mod>               check only one crate, package, or module
@@ -82,8 +83,9 @@ options:
                                or as a comma-separated list (e.g. wide-directory)
   --lang <lang>                read only this language: `rust`, `typescript`
                                (`ts`, `js`, `javascript`), `go`, `python`
-                               (`py`), `swift`, `java`, or `kotlin` (`kt`); may
-                               be given more than once; the default reads every
+                               (`py`), `swift`, `java`, `kotlin` (`kt`), or
+                               `gdscript` (`gd`, `godot`); may be given more
+                               than once; the default reads every
                                language found
   --json                       write diagnostics as JSON to stdout
   --sarif                      write diagnostics as SARIF 2.1.0 to stdout
@@ -208,7 +210,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Options, String> {
                 for name in value.split(',').filter(|name| !name.is_empty()) {
                     let language = Language::parse(name).ok_or_else(|| {
                         format!(
-                            "'{name}' is not a language: use 'rust', 'typescript', 'go', 'python', 'swift', 'java' or 'kotlin'"
+                            "'{name}' is not a language: use 'rust', 'typescript', 'go', 'python', 'swift', 'java', 'kotlin' or 'gdscript'"
                         )
                     })?;
                     if !options.languages.contains(&language) {
@@ -521,6 +523,12 @@ mod tests {
         assert_eq!(
             parsed(&["--lang", "swift,java,kt"]).unwrap().languages,
             [Language::Swift, Language::Java, Language::Kotlin]
+        );
+        assert_eq!(
+            parsed(&["--lang", "gd", "--lang", "godot,gdscript"])
+                .unwrap()
+                .languages,
+            [Language::GDScript]
         );
     }
 

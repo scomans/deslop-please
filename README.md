@@ -27,7 +27,7 @@ Nix:
 nix run github:deterministic-machines/deslop-please
 ```
 
-Supports Rust, TypeScript, JavaScript, Go, Python, Swift, Java and Kotlin. More languages are welcome as long as they have a [`tree-sitter`](https://tree-sitter.github.io/tree-sitter/) grammar.
+Supports Rust, TypeScript, JavaScript, Go, Python, Swift, Java, Kotlin and Godot's GDScript. More languages are welcome as long as they have a [`tree-sitter`](https://tree-sitter.github.io/tree-sitter/) grammar.
 
 ```bash
 > deslop-please
@@ -47,10 +47,35 @@ error[field-leak]: `RunQueue::items` is known outside `RunQueue`: 4 places in 2 
 deslop-please: 65535 errors, well done!
 ```
 
-Pass `--lang` to check one language (`rust`, `typescript`/`ts`/`js`, `go`, `python`/`py`, `swift`, `java`, `kotlin`/`kt`):
+Pass `--lang` to check one language (`rust`, `typescript`/`ts`/`js`, `go`, `python`/`py`, `swift`, `java`, `kotlin`/`kt`, `gdscript`/`gd`/`godot`):
 
 ```bash
 deslop-please --lang ts
+```
+
+### Godot
+
+Run it where your `project.godot` is, or one directory above it. Each script
+is a module, named by its `res://` path; its class is named by its
+`class_name`, or by its file name in PascalCase. A `class_name` is known
+across the project, and a `preload`ed script is an import. `addons/` and
+directories with a `.gdignore` are left out. Tests written with
+[GUT](https://github.com/bitwes/Gut) or
+[gdUnit4](https://github.com/MikeSchulze/gdUnit4), or living in `test/` or
+`tests/`, are test code, so `time-in-test` flags their `OS.delay_msec`,
+`Time.get_ticks_msec` and `await get_tree().create_timer(1.0).timeout`.
+
+```bash
+> deslop-please --lang godot
+
+error[field-leak]: `RunQueue::items` is known outside `RunQueue`: 2 places in 1 module
+  --> sched/scheduler.gd:17:1
+  = note: sched/scheduler.gd:17:1: `shop/sched/scheduler/Scheduler::reset`
+  = note: sched/scheduler.gd:22:1: `shop/sched/scheduler/Scheduler::backlog`
+    shop/queue/run_queue/RunQueue
+      items ◀━━━ 2  shop/sched/scheduler
+      also known outside: buffer
+      kept: _limit
 ```
 
 ### It's not my fault 

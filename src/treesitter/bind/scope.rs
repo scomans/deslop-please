@@ -377,11 +377,15 @@ impl Binder {
         if let Some(target) = self.lookup_direct(module, name) {
             return Some(target);
         }
-        if self.tree.node(module).language == Some(Language::Swift)
-            && let Some(&entry) = self
-                .package_decls
-                .get(&self.package_root(module))
-                .and_then(|decls| decls.get(name))
+        // A Swift declaration that is not private, and a GDScript class
+        // with a `class_name`, is known across its package without an import.
+        if matches!(
+            self.tree.node(module).language,
+            Some(Language::Swift | Language::GDScript)
+        ) && let Some(&entry) = self
+            .package_decls
+            .get(&self.package_root(module))
+            .and_then(|decls| decls.get(name))
         {
             return Some(Target::Entry(entry));
         }
