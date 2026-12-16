@@ -53,7 +53,7 @@ fn is_lifetime(ty: &ir::Type) -> bool {
 pub(super) fn written(language: Language, ty: &ir::Type) -> Option<Written> {
     match language {
         Language::Go => go_written(ty),
-        Language::Python => python_written(ty),
+        Language::Python | Language::GDScript => python_written(ty),
         Language::TypeScript => typescript_written(ty),
         Language::Rust => rust_written(ty),
         // C++ looks up types in the including file and its lexical namespace.
@@ -477,11 +477,15 @@ impl Binder {
                     DefKind::Type => {
                         self.entries[entry].parent = Some(parent);
                         // A field or a variant is named under its type: `RunQueue::items`.
-                        // In Java, Kotlin and Swift, every member of a type (methods,
-                        // nested types, constants) is named under it too.
+                        // In Java, Kotlin, Swift and GDScript, every member of a type
+                        // (methods, nested types, constants) is named under it too.
                         let member_scoped = matches!(
                             file.language,
-                            Language::Swift | Language::Java | Language::Kotlin | Language::Cpp
+                            Language::Swift
+                                | Language::Java
+                                | Language::Kotlin
+                                | Language::Cpp
+                                | Language::GDScript
                         );
                         if matches!(decl.def.kind, DefKind::Field | DefKind::Variant)
                             || member_scoped
@@ -623,8 +627,10 @@ impl Binder {
         if ty.path.last().map(String::as_str) == Some("Self") {
             return self_type;
         }
-        let entry = if self.tree.node(place.module).language == Some(Language::Swift)
-            && let Some(st) = self_type
+        let entry = if matches!(
+            self.tree.node(place.module).language,
+            Some(Language::Swift | Language::GDScript)
+        ) && let Some(st) = self_type
             && let Some(nested) = self.resolve_nested_from(st, &ty.path)
         {
             nested

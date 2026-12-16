@@ -144,7 +144,7 @@ impl Reader<'_> {
         let wraps = match (self.language, node.kind) {
             (_, Kind::Deref | Kind::Ref | Kind::Address | Kind::Propagate) => true,
             (Language::Rust, Kind::Await | Kind::Index)
-            | (Language::TypeScript | Language::Swift, Kind::Await) => true,
+            | (Language::TypeScript | Language::Swift | Language::GDScript, Kind::Await) => true,
             (Language::Go, Kind::Op) => node.children.len() == 1,
             // Kotlin's `x!!` is `x`, or a throw.
             (Language::Kotlin, Kind::View) => node.name() == "!!",
@@ -185,6 +185,18 @@ impl Reader<'_> {
             (Language::Java | Language::Kotlin, Kind::Name) => {
                 Recv::Path(self.segments(node.name()))
             }
+            // A GDScript name is a path when it is a class's, as its capital
+            // says, or a script's a `preload` binds; otherwise a variable.
+            (Language::GDScript, Kind::Name | Kind::Local) if node.name() == "self" => {
+                Recv::SelfValue
+            }
+            (Language::GDScript, Kind::Name)
+                if node.name().chars().next().is_some_and(char::is_uppercase)
+                    || self.imported(node.name()) =>
+            {
+                Recv::Path(self.segments(node.name()))
+            }
+            (Language::GDScript, Kind::Name) => Recv::Local(node.name().to_owned()),
             (Language::Swift, Kind::Local) if node.name() == "self" => Recv::SelfValue,
             (Language::Swift, Kind::Name)
                 if node.name().chars().next().is_some_and(char::is_uppercase)
@@ -249,7 +261,8 @@ impl Reader<'_> {
                 | Language::TypeScript
                 | Language::Swift
                 | Language::Java
-                | Language::Kotlin,
+                | Language::Kotlin
+                | Language::GDScript,
                 Kind::Local,
             ) => Callee::Path(vec![node.name().to_owned()]),
             // `new X()` calls what `X` names.
@@ -294,7 +307,10 @@ impl Reader<'_> {
                 Some(Value::Chain { base, fields })
             }
             Kind::Local | Kind::Name
-                if matches!(self.language, Language::Go | Language::Python) =>
+                if matches!(
+                    self.language,
+                    Language::Go | Language::Python | Language::GDScript
+                ) =>
             {
                 Some(Value::Var(node.name().to_owned()))
             }
@@ -306,6 +322,11 @@ impl Reader<'_> {
             // Taking a Go address preserves the underlying type for lookup.
             Kind::Ref | Kind::Address => self.value(node.children.first()?),
             _ if matches!(self.language, Language::Go | Language::Python) => None,
+            // `await x` is `x`, as a value.
+            Kind::Await if self.language == Language::GDScript => {
+                self.value(node.children.first()?)
+            }
+            _ if self.language == Language::GDScript => None,
             _ => self.value(self.wrapped(node)?),
         }
     }
@@ -418,9 +439,13 @@ impl Binder {
     /// Java/Kotlin type supertypes across all files first, then infer untyped
     /// field types once every type's hierarchy and extensions are known.
     pub(super) fn bind_jvm(&mut self, files: &[Lowered]) {
-        // Pass 1: extensions and supertypes across all JVM files.
+        // Pass 1: extensions and supertypes across all JVM files, and what
+        // each GDScript class `extends`.
         for (index, file) in files.iter().enumerate() {
-            if !matches!(file.language, Language::Java | Language::Kotlin) {
+            if !matches!(
+                file.language,
+                Language::Java | Language::Kotlin | Language::GDScript
+            ) {
                 continue;
             }
             for (at, decl) in file.decls.iter().enumerate() {
@@ -492,7 +517,10 @@ impl Binder {
         for _ in 0..4 {
             let mut changed = false;
             for (index, file) in files.iter().enumerate() {
-                if !matches!(file.language, Language::Java | Language::Kotlin) {
+                if !matches!(
+                    file.language,
+                    Language::Java | Language::Kotlin | Language::GDScript
+                ) {
                     continue;
                 }
                 let reader = Reader {
@@ -511,9 +539,14 @@ impl Binder {
                         continue;
                     };
                     let place = self.place(index, decl.scope);
+                    let this = if file.language == Language::GDScript {
+                        "self"
+                    } else {
+                        "this"
+                    };
                     let env: Env = self
                         .self_type(entry)
-                        .map(|ty| ("this".to_owned(), ty))
+                        .map(|ty| (this.to_owned(), ty))
                         .into_iter()
                         .collect();
                     if let Some(ty) =
@@ -695,8 +728,10 @@ impl Binder {
             let ty = *env.get("self")?;
             return self.member_of_type(ty, member, true);
         }
-        if self.tree.node(place.module).language == Some(Language::Swift)
-            && let Some(&self_ty) = env.get("self")
+        if matches!(
+            self.tree.node(place.module).language,
+            Some(Language::Swift | Language::GDScript)
+        ) && let Some(&self_ty) = env.get("self")
             && let Some(found) = self.resolve_nested_from(self_ty, segments)
         {
             return Some(found);
@@ -1170,7 +1205,7 @@ impl Binder {
     /// a Kotlin lambda whose receiver lacks it, of the def's own `this`.
     fn implicit_self_member(&self, language: Language, env: &Env, name: &str) -> Option<usize> {
         let receivers = match language {
-            Language::Swift => [env.get("self"), None],
+            Language::Swift | Language::GDScript => [env.get("self"), None],
             Language::Java | Language::Kotlin => [env.get("this"), env.get(OWN_THIS)],
             _ => return None,
         };
@@ -1195,7 +1230,7 @@ impl Binder {
         name: &str,
     ) -> Option<usize> {
         let receivers = match language {
-            Language::Swift => [env.get("self"), None],
+            Language::Swift | Language::GDScript => [env.get("self"), None],
             Language::Java | Language::Kotlin => [env.get("this"), env.get(OWN_THIS)],
             _ => return None,
         };

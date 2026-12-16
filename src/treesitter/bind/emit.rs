@@ -149,11 +149,21 @@ impl Binder {
                 }
                 _ => Outside::new(),
             };
-            let swift_implicit_self = language == Language::Swift
-                && (receiver.as_deref() == Some("self")
-                    || (decl.def.kind == DefKind::Function
-                        && decl.name == "init"
-                        && env.contains_key("self")));
+            // A GDScript field's value, getter and setter read the members
+            // of the instance it is made for, as a method does.
+            let swift_implicit_self = match language {
+                Language::Swift => {
+                    receiver.as_deref() == Some("self")
+                        || (decl.def.kind == DefKind::Function
+                            && decl.name == "init"
+                            && env.contains_key("self"))
+                }
+                Language::GDScript => {
+                    receiver.as_deref() == Some("self")
+                        || (decl.def.kind == DefKind::Field && env.contains_key("self"))
+                }
+                _ => false,
+            };
             let jvm_implicit_this = matches!(language, Language::Java | Language::Kotlin)
                 && (decl.def.params.first().is_some_and(|p| p.name == "this")
                     || matches!(decl.def.kind, DefKind::Type | DefKind::Field));
@@ -257,7 +267,7 @@ impl Binder {
         // receiver chain evaluation inspects them.
         let children_first = matches!(
             site.reader.language,
-            Language::Swift | Language::Java | Language::Kotlin
+            Language::Swift | Language::Java | Language::Kotlin | Language::GDScript
         ) && node.kind == Kind::Field;
         if children_first {
             for child in &mut node.children {
@@ -269,7 +279,7 @@ impl Binder {
             // computed properties, and initializers. Materialize instance
             // members as `Field(name, [Local("self")])` so field-leak and
             // wrapper analysis read them identically to explicit `self.x`.
-            if site.reader.language == Language::Swift
+            if matches!(site.reader.language, Language::Swift | Language::GDScript)
                 && node.kind == Kind::Name
                 && !node.name().contains('.')
                 && !site.env.contains_key(node.name())
@@ -580,9 +590,20 @@ impl Binder {
                 .join(".");
             return (!self.symbols.contains(&symbol)).then_some(symbol);
         }
-        if site.reader.language == Language::Python {
+        if matches!(site.reader.language, Language::Python | Language::GDScript) {
+            if site.reader.language == Language::GDScript
+                && (matches!(first.as_str(), "self" | "super" | "")
+                    || self.package_names.contains_key(first))
+            {
+                return None;
+            }
             let mut full = match imported(site, first) {
                 Some(full) => full,
+                // GDScript calls what the engine gives every script bare:
+                // `print`, `get_tree`, and a test framework's `wait_seconds`.
+                None if rest.is_empty() && callee && site.reader.language == Language::GDScript => {
+                    vec![first.clone()]
+                }
                 None if rest.is_empty() => return None,
                 None => vec![first.clone()],
             };

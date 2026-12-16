@@ -1,5 +1,5 @@
 //! In-process workspace loader: a Cargo, TypeScript/JavaScript, Go, Python,
-//! Swift, C++, or Maven/Gradle (Java, Kotlin) workspace is read with `toml`,
+//! Swift, C++, Maven/Gradle (Java, Kotlin) or Godot (GDScript) workspace is read with `toml`,
 //! `serde_json`, and `tree-sitter` alone — no external compiler, language
 //! server, or toolchain subprocess — and lowered to the IR.
 //!
@@ -21,6 +21,7 @@ use crate::configuration::Configuration;
 use crate::treesitter::lang::Language;
 use crate::treesitter::lang::cpp::{self, CppFrontend};
 use crate::treesitter::lang::go::GoFrontend;
+use crate::treesitter::lang::godot::GodotFrontend;
 use crate::treesitter::lang::jvm::JvmFrontend;
 use crate::treesitter::lang::python::PythonFrontend;
 use crate::treesitter::lang::rust::RustFrontend;
@@ -84,8 +85,17 @@ fn load<T>(
     let swift = SwiftFrontend;
     let java = JvmFrontend::new(Language::Java);
     let kotlin = JvmFrontend::new(Language::Kotlin);
-    let all: [&dyn LanguageFrontend; 7] =
-        [&rust, &typescript, &go, &python, &swift, &java, &kotlin];
+    let godot = GodotFrontend::new();
+    let all: [&dyn LanguageFrontend; 8] = [
+        &rust,
+        &typescript,
+        &go,
+        &python,
+        &swift,
+        &java,
+        &kotlin,
+        &godot,
+    ];
     let mut frontends: Vec<&dyn LanguageFrontend> = all
         .into_iter()
         .filter(|frontend| {
@@ -106,7 +116,7 @@ fn load<T>(
     }
     if frontends.is_empty() {
         let asked = if languages.is_empty() {
-            "Rust, TypeScript, Go, Python, Swift, Java, Kotlin or C++".to_owned()
+            "Rust, TypeScript, Go, Python, Swift, Java, Kotlin, C++ or GDScript".to_owned()
         } else {
             languages
                 .iter()
@@ -141,7 +151,8 @@ fn frontend_of<'a>(
 /// promoted to its enclosing workspace root of the same ecosystem (`[workspace]`
 /// in `Cargo.toml`, `pnpm-workspace.yaml` / `"workspaces"` in `package.json`,
 /// `go.work`, `[tool.uv.workspace]` in `pyproject.toml`, or a Gradle settings
-/// file or a `pom.xml` with `<modules>`, the outermost one).
+/// file or a `pom.xml` with `<modules>`, the outermost one). A Godot project's
+/// `project.godot` is a root of its own.
 fn workspace_root(start: &Path, languages: &[Language]) -> PathBuf {
     for directory in start.ancestors() {
         let cmake_project =
@@ -186,6 +197,9 @@ fn workspace_root(start: &Path, languages: &[Language]) -> PathBuf {
                 .ancestors()
                 .find(|above| declares_uv_workspace(&above.join("pyproject.toml")))
                 .map_or_else(|| directory.to_path_buf(), Path::to_path_buf);
+        }
+        if directory.join("project.godot").is_file() {
+            return directory.to_path_buf();
         }
         if directory.join("Package.swift").is_file() || has_xcode_project(directory) {
             return directory.to_path_buf();

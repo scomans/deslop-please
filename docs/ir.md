@@ -108,6 +108,14 @@ name is called (`sleep(1)`, `CFAbsoluteTimeGetCurrent()`). It writes none for
 `self`, `Self`, `super`, leading-dot names (`.zero`), packages or definitions
 of the workspace, or unresolved non-callee names.
 
+In GDScript, a name outside the workspace is written through the script a
+`preload` binds it to, or as it is written when it has more than one
+segment: `OS.delay_msec(10)` is `OS.delay_msec`, `Time.get_ticks_msec()` is
+`Time.get_ticks_msec`. A name of one segment that is called is written as
+it is (`print`, `get_tree`, GUT's `wait_seconds`), since the engine gives it
+to every script. It writes none for `self`, `super`, or a name of one
+segment that is not called.
+
 In Java and Kotlin, a name outside the workspace is written as the dotted
 path its first segment is imported from, then the rest: `import
 java.time.Instant;` then `Instant.now()` is `java.time.Instant.now`. A path
@@ -501,6 +509,41 @@ only holds its parts.
   operand.
 - A function pointer has form `pointer`. Its pointee is `fn` with two
   arguments, the tuple of parameter types and the return type.
+
+### GDScript
+
+- A directory with a `project.godot` is a `package`, named by its
+  `config/name` (what is not a letter, a digit, `-` or `_` written as `_`)
+  or its directory. Directories below it are modules, and so is each `.gd`
+  script, as its `res://` path names it. A directory holding a `.gdignore`,
+  `.godot/` and `addons/` are not read. A script in a `test` or `tests`
+  directory, named `test_*.gd` or `*_test.gd`, or extending GUT's
+  `GutTest` or gdUnit4's `GdUnitTestSuite`, is test code.
+- A script is a `type` in its module, named by its `class_name` or, without
+  one, by its file's name in PascalCase. A class with a `class_name` is
+  visible across its package without an import, as Godot makes it. What it
+  `extends` is a bound and a supertype; an `extends "res://base.gd"`
+  imports the class of that script.
+- What a script or a `class` declares belongs to it: a `var` is a `field`,
+  its getter and setter `closure`s in its body beside its value; a `func` is
+  a `function` that takes `self` as an object receiver unless it is
+  `static`; a `signal` is a `function` with no body and an annotation named
+  `signal`; a `const` is a `constant`; a named `enum` is a `type` of
+  `variant`s and an unnamed one's values are constants; an inner `class`
+  is a `type`. What starts with `_` is not exported. A `const` that
+  `preload`s or `load`s a script of the workspace is no constant but an
+  import of that script's class, by the constant's name.
+- Annotations (`@export`, `@onready`, `@tool`) are `other`s named by them,
+  holding their arguments.
+- A name that is no local asks for a symbol; binding turns a member of
+  `self`, or of what its class extends, into a `field` of `local self`,
+  in a method and in a field's value, getter and setter alike. `X.new(a)`
+  is a call of `X`. `$Node`, `%Node` and `^"path"` are literals. `await`
+  awaits. `match` is a branch of `other`s named `case`, whose `var`
+  patterns are `let`s and whose guard is an `other` named `when`.
+- A field's annotation gives its type; without one, a literal or a
+  constructor its value is gives it. `Array[T]` and `Dictionary[K, V]` are
+  applied to what they hold. A class's instances are objects.
 
 ## Encoding
 

@@ -2,6 +2,7 @@
 
 pub mod cpp;
 pub mod go;
+pub mod godot;
 pub(crate) mod jvm;
 pub mod python;
 pub mod rust;
@@ -91,7 +92,7 @@ pub enum ResolvedImport {
 }
 
 /// Language frontend trait implemented by the Rust, TypeScript, Go, Python,
-/// Swift, Java, Kotlin and C++ frontends.
+/// Swift, Java, Kotlin, C++ and GDScript frontends.
 pub trait LanguageFrontend: Sync {
     fn language(&self) -> Language;
 

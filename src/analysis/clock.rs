@@ -184,6 +184,30 @@ fn handed_a_clock(language: Language) -> &'static HandedAClock {
         },
     }
 }
+/// Godot's clocks and waits. `OS` and `Time` are engine singletons, written
+/// as they are; GUT's and gdUnit4's waits are methods a test inherits, and
+/// so are called bare. A `SceneTree` timer, whose `timeout` a test awaits,
+/// is found by its method: see [`scene_tree_timer`].
+const GDSCRIPT: &[(&str, Clock)] = &[
+    ("OS.delay_msec", Real),
+    ("OS.delay_usec", Real),
+    ("OS.get_ticks_msec", Real),
+    ("OS.get_ticks_usec", Real),
+    ("OS.get_unix_time", Real),
+    ("OS.get_system_time_msecs", Real),
+    ("OS.get_system_time_secs", Real),
+    ("Time.get_ticks_msec", Real),
+    ("Time.get_ticks_usec", Real),
+    ("Time.get_unix_time_from_system", Real),
+    ("Time.get_datetime_dict_from_system", Real),
+    ("Time.get_datetime_string_from_system", Real),
+    ("Time.get_date_dict_from_system", Real),
+    ("Time.get_date_string_from_system", Real),
+    ("Time.get_time_dict_from_system", Real),
+    ("Time.get_time_string_from_system", Real),
+    ("wait_seconds", Real),
+    ("await_millis", Real),
+];
 
 fn keeping_time(language: Language) -> &'static [(&'static str, Clock)] {
     match language {
@@ -194,6 +218,7 @@ fn keeping_time(language: Language) -> &'static [(&'static str, Clock)] {
         Language::TypeScript => TYPESCRIPT,
         Language::Swift => SWIFT,
         Language::Java | Language::Kotlin => JVM,
+        Language::GDScript => GDSCRIPT,
     }
 }
 
@@ -294,6 +319,12 @@ fn calls<'w>(code: &Code<'w>, place: &Place<'w>) -> Vec<Found<'w>> {
     let mut found = Vec::new();
     for root in &place.nodes {
         lang::walk(root, &mut |node, above| {
+            if language == Language::GDScript
+                && let Some(found_timer) = scene_tree_timer(code, place, node, above)
+            {
+                found.push(found_timer);
+                return;
+            }
             let Some(symbol) = &node.symbol else { return };
             if code.index.item(Some(symbol)).is_some() {
                 return;
@@ -344,6 +375,36 @@ fn calls<'w>(code: &Code<'w>, place: &Place<'w>) -> Vec<Found<'w>> {
         });
     }
     found
+}
+
+/// `get_tree().create_timer(t)`: a `SceneTree` timer, whose `timeout` a
+/// GDScript test awaits to let real time pass. What `create_timer` is
+/// called on is the engine's, and so has no symbol to look up; a method of
+/// the workspace of that name is not it.
+fn scene_tree_timer<'w>(
+    code: &Code<'w>,
+    place: &Place<'w>,
+    node: &'w Node,
+    above: &[&'w Node],
+) -> Option<Found<'w>> {
+    if node.kind != Kind::Field || node.name() != "create_timer" || !is_callee(node, above) {
+        return None;
+    }
+    if code.index.item(node.symbol.as_deref()).is_some() {
+        return None;
+    }
+    let zero = above
+        .last()
+        .and_then(|call| call.children.get(1))
+        .is_some_and(written_zero);
+    Some(Found {
+        call: "SceneTree.create_timer",
+        clock: Real,
+        line: node.line,
+        holder: place.holder,
+        callbacks: Vec::new(),
+        zero,
+    })
 }
 
 /// JavaScript test callbacks can share a file or line. Their IR nodes keep
