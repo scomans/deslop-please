@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "deslop-please"
-version = "0.2.0"
+version = "0.3.0-godot.1"
 dependencies = [
  "ignore",
  "oxc_resolver",
