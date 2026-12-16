@@ -2,15 +2,15 @@
 # Installs deslop-please from the binaries on its GitHub releases, for a
 # machine without a Rust toolchain:
 #
-#   curl -fsSL https://raw.githubusercontent.com/deterministic-machines/deslop-please/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/scomans/deslop-please/main/install.sh | sh
 #
-# DESLOP_PLEASE_VERSION picks the release (`0.2.0`), the latest by default.
+# DESLOP_PLEASE_VERSION picks the release (`0.3.0-godot.1`), the latest by default.
 # DESLOP_PLEASE_INSTALL_DIR is where the binary goes, `~/.local/bin` by default.
 
 # All in a function, so a download cut short runs nothing.
 main() {
     set -eu
-    repo=https://github.com/deterministic-machines/deslop-please
+    repo=https://github.com/scomans/deslop-please
     name=deslop-please
 
     target=$(target)

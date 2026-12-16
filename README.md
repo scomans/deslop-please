@@ -14,7 +14,7 @@ An opinionated linter to remove sloppy code. It follows [*A Philosophy of Softwa
 
 Bash:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/deterministic-machines/deslop-please/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/scomans/deslop-please/main/install.sh | sh
 ```
 
 Cargo:
