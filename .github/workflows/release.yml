@@ -61,9 +61,7 @@ jobs:
           - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             musl: true
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            musl: false
+          # No macOS build: this fork does not need one.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
