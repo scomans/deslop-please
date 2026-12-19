@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/scomans/deslop-please/main/install.sh | sh
 #
-# DESLOP_PLEASE_VERSION picks the release (`0.3.0-godot.2`), the latest by default.
+# DESLOP_PLEASE_VERSION picks the release (`0.3.0-godot.3`), the latest by default.
 # DESLOP_PLEASE_INSTALL_DIR is where the binary goes, `~/.local/bin` by default.
 
 # All in a function, so a download cut short runs nothing.

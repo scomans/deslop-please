@@ -1,6 +1,6 @@
 [package]
 name = "deslop-please"
-version = "0.3.0-godot.2"
+version = "0.3.0-godot.3"
 edition = "2024"
 description = "An opinionated linter to remove sloppy code: deep modules, narrow interfaces."
 license = "MIT"
