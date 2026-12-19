@@ -785,7 +785,7 @@ class App {
     }
 
     #[test]
-    fn inherited_field_leaks_chaining_static_methods_method_refs_and_clocks() {
+    fn inherited_fields_chaining_static_methods_method_refs_and_clocks() {
         let temp = TempWorkspace::new("java-regressions");
         let root = temp.path();
         write(
@@ -950,10 +950,11 @@ class ClockTest {
             .collect();
         let leak_messages: Vec<&str> = leaks.iter().map(|d| d.message.as_str()).collect();
 
-        // Inherited bare `items.add("x")` in `Sub` leaks `Base::items`.
+        // Inherited bare `items.add("x")` in `Sub` works on what `Base`
+        // gives its subclasses, through `Sub`'s own `this`: no leak.
         assert!(
-            leaks.iter().any(|d| d.key.ends_with("Base::items")),
-            "expected inherited field leak for Base::items, got: {leak_messages:?}"
+            !leaks.iter().any(|d| d.key.ends_with("Base::items")),
+            "a subclass's own use of Base::items is no leak, got: {leak_messages:?}"
         );
         // `PlainNested` has no methods working on its own fields -> no false leak.
         assert!(

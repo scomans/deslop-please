@@ -143,7 +143,8 @@ impl<'w> Code<'w> {
                            line: u32,
                            access: Access,
                            result: Option<Access>,
-                           fresh: bool| {
+                           fresh: bool,
+                           on_self: bool| {
                 let Some(item) = self.index.item(symbol.map(String::as_str)) else {
                     return;
                 };
@@ -155,25 +156,51 @@ impl<'w> Code<'w> {
                     item,
                     copies: self.field_copies(program, item, access),
                     fresh,
+                    on_self,
                     test: place.test,
                 };
                 found.push((reference, result.unwrap_or(access)));
             };
             for ty in &place.types {
-                add(ty.symbol.as_ref(), ty.line, Access::CopyOrRead, None, false);
+                add(
+                    ty.symbol.as_ref(),
+                    ty.line,
+                    Access::CopyOrRead,
+                    None,
+                    false,
+                    false,
+                );
             }
             for root in &place.nodes {
                 lang::walk(root, &mut |node, above| {
                     if let Some(ty) = &node.ty {
                         for ty in ty.walk() {
-                            add(ty.symbol.as_ref(), ty.line, Access::CopyOrRead, None, false);
+                            add(
+                                ty.symbol.as_ref(),
+                                ty.line,
+                                Access::CopyOrRead,
+                                None,
+                                false,
+                                false,
+                            );
                         }
                     }
                     if node.symbol.is_some() && lang::is_use(node) {
                         let access = lang::access(place.language, node, above);
                         let fresh = self.fresh(program, &made, place, node);
                         let result = lang::result_access(place.language, node, above);
-                        add(node.symbol.as_ref(), node.line, access, result, fresh);
+                        let on_self = node.kind == Kind::Field
+                            && node.children.first().is_some_and(|value| {
+                                lang::receiver(place.def, value) == Receiver::SelfValue
+                            });
+                        add(
+                            node.symbol.as_ref(),
+                            node.line,
+                            access,
+                            result,
+                            fresh,
+                            on_self,
+                        );
                     }
                 });
             }

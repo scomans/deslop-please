@@ -18,6 +18,11 @@
 //! syntax-only analysis cannot prove are kept inside their type
 //! (`may_escape`) do not count as kept, though they can still be reported as
 //! leaks when another field is kept.
+//!
+//! A subclass that works on a field of a type it extends, through its own
+//! receiver, uses what that type gives it on purpose: no leak. How much its
+//! subclasses lean on a type's fields is `wide-base`'s to judge. Code that
+//! reaches a field of another instance stays an outsider, a subclass's too.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -25,7 +30,7 @@ use super::{
     Diagnostic, HELD_IN_MIND, Lint, Location, Picture, clickable, counted, in_scope, listed,
     separator, without_generics,
 };
-use crate::analysis::{ItemId, ItemKind, NodeId, Program};
+use crate::analysis::{ItemId, ItemKind, Language, NodeId, Program};
 use crate::graph::{Graph, ThingId, Use};
 
 pub fn check(program: &Program, graph: &Graph, scope: Option<NodeId>) -> Vec<Diagnostic> {
@@ -63,7 +68,7 @@ pub fn check(program: &Program, graph: &Graph, scope: Option<NodeId>) -> Vec<Dia
             user == owner
                 || (tangle.is_some() && graph.tangle_of[user.index()] == tangle)
                 || program.references[usage.reference].fresh
-        });
+        }) || subclass_use(program, usage).is_some();
         if !insider {
             outside.entry(usage.item).or_default().push(usage);
         } else if usage.user == Some(owner)
@@ -112,6 +117,62 @@ pub fn check(program: &Program, graph: &Graph, scope: Option<NodeId>) -> Vec<Dia
         }
     }
     diagnostics
+}
+
+/// The subclass whose code `usage` is in, when that code works on a field
+/// of a type the subclass extends, directly or through others, through its
+/// own receiver.
+pub(super) fn subclass_use(program: &Program, usage: &Use) -> Option<ItemId> {
+    let reference = &program.references[usage.reference];
+    if !reference.on_self {
+        return None;
+    }
+    let field = &program.items[usage.item.index()];
+    let base = field
+        .parent
+        .filter(|parent| program.items[parent.index()].kind == ItemKind::Type)?;
+    let subclass = enclosing_type(program, reference.holder?)?;
+    (subclass != base && extends(program, subclass, base)).then_some(subclass)
+}
+
+/// The type `item` is part of: itself, or the nearest type above it.
+fn enclosing_type(program: &Program, item: ItemId) -> Option<ItemId> {
+    let mut at = Some(item);
+    while let Some(item) = at {
+        let entry = &program.items[item.index()];
+        if entry.kind == ItemKind::Type {
+            return Some(item);
+        }
+        at = entry.parent;
+    }
+    None
+}
+
+/// Whether `ty` extends or implements `base`, directly or through others.
+fn extends(program: &Program, ty: ItemId, base: ItemId) -> bool {
+    let mut seen = HashSet::from([ty]);
+    let mut next = vec![ty];
+    while let Some(ty) = next.pop() {
+        for &supertype in &program.items[ty.index()].supertypes {
+            if supertype == base {
+                return true;
+            }
+            if seen.insert(supertype) {
+                next.push(supertype);
+            }
+        }
+    }
+    false
+}
+
+/// Whether `field` is marked internal by its name: Python and GDScript mean
+/// `_field` for its type and the types that extend it.
+fn marked_internal(program: &Program, field: ItemId) -> bool {
+    let item = &program.items[field.index()];
+    matches!(
+        program.tree.node(item.owner).language,
+        Some(Language::Python | Language::GDScript)
+    ) && bare_name(program, field).starts_with('_')
 }
 
 /// Whether `usage` is by a method with a `self` parameter: one that works on
@@ -202,11 +263,19 @@ fn diagnostic(
     let owner = &graph.things[thing.index()];
     let type_name = without_generics(&program.items[owner_type.index()].name);
     let field_name = &program.items[field.index()].name;
-    let mut notes: Vec<String> = sites
-        .iter()
-        .take(HELD_IN_MIND)
-        .map(|(at, user)| format!("{}: {user}", clickable(at)))
-        .collect();
+    let mut notes: Vec<String> = Vec::new();
+    if marked_internal(program, field) {
+        notes.push(format!(
+            "its leading `_` marks `{}` internal to `{type_name}` and the types that extend it",
+            bare_name(program, field)
+        ));
+    }
+    notes.extend(
+        sites
+            .iter()
+            .take(HELD_IN_MIND)
+            .map(|(at, user)| format!("{}: {user}", clickable(at))),
+    );
     if sites.len() > HELD_IN_MIND {
         notes.push(format!(
             "and {}",

@@ -1,9 +1,10 @@
 //! The lints. `module-cycle` reads which modules use which, by where code is
-//! written; `tangle`, `field-leak` and `shallow-module` read the graph of
-//! which things know which, wherever they are written; `wide-directory` and
+//! written; `tangle`, `field-leak`, `wide-base` and `shallow-module` read
+//! the graph of which things know which, wherever they are written; `wide-directory` and
 //! `long-file` read how the files are laid out; `time-in-test` reads which
 //! tests use the real clock.
 
+mod bases;
 mod clocks;
 mod cycles;
 mod layout;
@@ -29,6 +30,7 @@ pub enum Lint {
     ModuleCycle,
     Tangle,
     FieldLeak,
+    WideBase,
     ShallowModule,
     WideDirectory,
     LongFile,
@@ -41,6 +43,7 @@ impl Lint {
             Lint::ModuleCycle => "module-cycle",
             Lint::Tangle => "tangle",
             Lint::FieldLeak => "field-leak",
+            Lint::WideBase => "wide-base",
             Lint::ShallowModule => "shallow-module",
             Lint::WideDirectory => "wide-directory",
             Lint::LongFile => "long-file",
@@ -53,6 +56,7 @@ impl Lint {
             "module-cycle" => Some(Lint::ModuleCycle),
             "tangle" => Some(Lint::Tangle),
             "field-leak" => Some(Lint::FieldLeak),
+            "wide-base" => Some(Lint::WideBase),
             "shallow-module" => Some(Lint::ShallowModule),
             "wide-directory" => Some(Lint::WideDirectory),
             "long-file" => Some(Lint::LongFile),
@@ -137,6 +141,7 @@ pub fn check(program: &Program, scope: Option<NodeId>) -> Vec<Diagnostic> {
     let mut diagnostics = cycles::check(program, scope);
     diagnostics.extend(tangles::check(program, &graph, scope));
     diagnostics.extend(leaks::check(program, &graph, scope));
+    diagnostics.extend(bases::check(program, &graph, scope));
     diagnostics.extend(shallow::check(program, &graph, scope));
     diagnostics.extend(layout::check(program, scope));
     diagnostics.extend(clocks::check(program, scope));

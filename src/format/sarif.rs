@@ -11,10 +11,11 @@ use crate::lint::{Diagnostic, Lint, Location, Picture};
 const SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const VERSION: &str = "2.1.0";
 
-const ALL_LINTS: [Lint; 7] = [
+const ALL_LINTS: [Lint; 8] = [
     Lint::ModuleCycle,
     Lint::Tangle,
     Lint::FieldLeak,
+    Lint::WideBase,
     Lint::ShallowModule,
     Lint::WideDirectory,
     Lint::LongFile,
@@ -75,6 +76,9 @@ fn short_description(lint: Lint) -> &'static str {
             "Items depend on each other in a cycle across modules or beyond what fits in mind"
         }
         Lint::FieldLeak => "A struct field is manipulated outside its owning type",
+        Lint::WideBase => {
+            "Subclasses work directly on more of a base type's fields than fit in mind"
+        }
         Lint::ShallowModule => {
             "A module exposes too much of its interface relative to what it hides"
         }

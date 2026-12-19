@@ -71,7 +71,7 @@ usage: {TOOL} [crate_or_mod] [--allow <path>] [--update-allow <path>]
        [-F, --features <features>] [--all-features] [--no-default-features]
        [--json | --sarif] [--write-ir <path> | --from-ir <path>]
 
-Runs the lints (module-cycle, tangle, field-leak, shallow-module,
+Runs the lints (module-cycle, tangle, field-leak, wide-base, shallow-module,
 wide-directory, long-file, time-in-test) on the Rust, TypeScript/JavaScript,
 Go, Python, Swift, Java, Kotlin, C++ and Godot (GDScript) workspace.
 
@@ -194,7 +194,7 @@ fn parse_arguments(arguments: &[String]) -> Result<Options, String> {
                     let lint = Lint::parse(name).ok_or_else(|| {
                         format!(
                             "'{name}' is not a lint: use 'module-cycle', 'tangle', \
-                             'field-leak', 'shallow-module', 'wide-directory', \
+                             'field-leak', 'wide-base', 'shallow-module', 'wide-directory', \
                              'long-file' or 'time-in-test'"
                         )
                     })?;

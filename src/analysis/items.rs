@@ -164,5 +164,14 @@ fn item(def: &ir::Def, index: &Index<'_>, tree: &Tree) -> Item {
                 .as_ref()
                 .is_some_and(|ty| lang::holds_nothing(language, ty)),
         may_escape: false,
+        supertypes: if kind == ItemKind::Type {
+            def.bounds
+                .iter()
+                .filter_map(|ty| index.item(ty.symbol.as_deref()))
+                .filter(|&ty| index.def(ty).kind == DefKind::Type)
+                .collect()
+        } else {
+            Vec::new()
+        },
     }
 }

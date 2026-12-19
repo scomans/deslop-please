@@ -84,6 +84,9 @@ pub struct Item {
     /// it could not place uses. It can be reported as a leak, but does not
     /// count as kept.
     pub may_escape: bool,
+    /// For a type: the workspace types it is written to extend or
+    /// implement, as far as its producer resolved them.
+    pub supertypes: Vec<ItemId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +124,9 @@ pub struct Reference {
     /// For a field: the code reaches it through a local its Go function made
     /// a new value of the field's type for and returns, as a constructor does.
     pub fresh: bool,
+    /// For a member: the code reaches it through its own receiver, `self`
+    /// or `this`, written or implied.
+    pub on_self: bool,
     pub test: bool,
 }
 

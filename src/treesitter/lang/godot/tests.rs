@@ -353,3 +353,87 @@ fn a_project_in_a_directory_below_is_found() {
         "scripts without a project.godot are no project"
     );
 }
+
+/// `res://actor.gd`, a base of nine fields with a method of its own that
+/// works on them, and `kids` scripts that extend it, by class name or by
+/// path, and work on its fields through their own receiver.
+fn family(kids: usize) -> Vec<(String, String)> {
+    let fields: Vec<String> = (0..9).map(|at| format!("f{at}")).collect();
+    let mut base = String::from("class_name Actor\nextends Node\n\nvar _world = []\n");
+    for field in &fields {
+        base.push_str(&format!("var {field} = []\n"));
+    }
+    base.push_str("\nfunc tick() -> void:\n\t_world.clear()\n");
+    for field in &fields {
+        base.push_str(&format!("\t{field}.clear()\n"));
+    }
+    let mut files = vec![("actor.gd".to_owned(), base)];
+    for kid in 0..kids {
+        let extends = if kid % 2 == 0 {
+            "extends Actor".to_owned()
+        } else {
+            "extends \"res://actor.gd\"".to_owned()
+        };
+        let mut body = format!("{extends}\n\nfunc act() -> void:\n");
+        for field in &fields {
+            body.push_str(&format!("\t{field}.append(1)\n"));
+        }
+        body.push_str("\tself.f0.append(2)\n");
+        files.push((format!("kids/kid_{kid}.gd"), body));
+    }
+    files
+}
+
+#[test]
+fn a_subclass_working_on_its_base_s_fields_is_no_leak_but_a_wide_base() {
+    let files = family(3);
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    let temp = project(&files);
+    let (_, diagnostics) = analyze(temp.path());
+    assert_eq!(keys(&diagnostics, Lint::FieldLeak), Vec::<&str>::new());
+    assert_eq!(keys(&diagnostics, Lint::WideBase), ["game/actor/Actor"]);
+    let wide = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.lint == Lint::WideBase)
+        .expect("a wide base");
+    assert_eq!(
+        wide.message,
+        "`Actor` is a wide base: 3 subclasses use 9 of its fields directly (30 places)"
+    );
+}
+
+#[test]
+fn a_subclass_reaching_into_another_instance_and_outsiders_still_leak() {
+    let mut files = family(1);
+    files[1]
+        .1
+        .push_str("\nfunc meet(other: Actor) -> void:\n\tother.f1.append(3)\n");
+    files.push((
+        "world.gd".to_owned(),
+        "extends Node\n\nfunc spawn(actor: Actor) -> void:\n\tactor._world.append(1)\n".to_owned(),
+    ));
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    let temp = project(&files);
+    let (_, diagnostics) = analyze(temp.path());
+    assert_eq!(
+        keys(&diagnostics, Lint::FieldLeak),
+        ["game/actor/Actor::_world", "game/actor/Actor::f1"]
+    );
+    let world = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.key == "game/actor/Actor::_world")
+        .expect("a leak of `_world`");
+    assert!(
+        world.notes[0].contains("leading `_` marks `_world` internal"),
+        "{:?}",
+        world.notes
+    );
+    // One subclass is no wide base.
+    assert_eq!(keys(&diagnostics, Lint::WideBase), Vec::<&str>::new());
+}

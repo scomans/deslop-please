@@ -67,6 +67,7 @@ impl Sample {
             constructor: false,
             holds_nothing: false,
             may_escape: false,
+            supertypes: Vec::new(),
         });
         ItemId::new(self.program.items.len() - 1)
     }
@@ -94,6 +95,7 @@ impl Sample {
             item,
             copies: false,
             fresh: false,
+            on_self: false,
             test: false,
         });
     }

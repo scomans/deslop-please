@@ -133,6 +133,7 @@ deslop-please --from-ir workspace.ir.jsonl
 -  Errors flagged by `deslop-please` must be fixed from first principles, don't do mechanical moves to hide them.
     - `module-cycle` & `tangle`: what is the indented layer of abstraction? Which module should be at which layer?
     - `field-leak` & `shallow-module`: Why we have these fields/functions at all? What are the patterns of use? Can they be hidden behind a narrow interface? Don't fix each leak one at a time, fix them holistically.
+    - `wide-base`: What do the subclasses really need from the base? Give them a few protected methods for it, or compose instead of inheriting, rather than letting each reach into the base's fields.
     - `time-in-test`: what is the test waiting for? Wait for that itself, or pass the clock in and let the test set it.
     - Draw a diagram to help user understand the before and proposed after structure.
 ```
@@ -155,6 +156,19 @@ Deep modules hide the details from you and your agents, so you only need to care
 ### field-leak
 
 ![field-leak: before, functions in sched push to, index and bump the items and head of RunQueue; after, they call push, pop and backlog, and only RunQueue works on its fields](docs/field-leak.svg)
+
+A subclass that works on a field of a type it extends, through its own
+`self` or `this`, uses what the base gives it on purpose: that is no leak.
+A subclass that reaches into another instance's fields still leaks. In
+Python and GDScript, a leaked `_field` gets a note: its name marks it
+internal to its type and the types that extend it.
+
+### wide-base
+
+A base type whose subclasses work directly on more of its fields than fit in
+mind (more than seven, by two subclasses or more) is a fragile base: every
+change to those fields has to keep working for every subclass. `field-leak`
+lets these uses pass; `wide-base` reports them once per base type.
 
 ### shallow-module
 
